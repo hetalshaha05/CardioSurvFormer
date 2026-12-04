@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+# the history database holds whatever users chose to save - never commit it
+data/cardiosurv.db
+catboost_info/

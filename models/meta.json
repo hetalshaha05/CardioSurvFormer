@@ -1,0 +1,48 @@
+{
+ "ranges": {
+  "age": [
+   40.0,
+   95.0
+  ],
+  "creatinine_phosphokinase": [
+   23.0,
+   7861.0
+  ],
+  "ejection_fraction": [
+   14.0,
+   80.0
+  ],
+  "platelets": [
+   25100.0,
+   850000.0
+  ],
+  "serum_creatinine": [
+   0.5,
+   9.4
+  ],
+  "serum_sodium": [
+   113.0,
+   148.0
+  ]
+ },
+ "risk_cutpoints": [
+  -0.5122571218496379,
+  0.3504123223607937
+ ],
+ "risk_groups": {
+  "Low": {
+   "n": 100,
+   "observed_mortality_250d": 0.12217204338215049
+  },
+  "Moderate": {
+   "n": 99,
+   "observed_mortality_250d": 0.3517820228884768
+  },
+  "High": {
+   "n": 100,
+   "observed_mortality_250d": 0.7805093883856098
+  }
+ },
+ "n_patients": 299,
+ "n_events": 96
+}

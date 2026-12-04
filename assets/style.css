@@ -1,0 +1,65 @@
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap');
+:root{--nav:#0e2f4a;--ink:#17252f;--muted:#566878;--line:#d9e2ea;--blue:#25628d;--red:#c8423b}
+html,body,.stApp,[class*="css"]{font-family:'Source Sans 3','Segoe UI',sans-serif;color:var(--ink)}
+.stApp{background:#f3f6f8}
+header[data-testid="stHeader"],footer,#MainMenu,[data-testid="stToolbar"],[data-testid="stSidebar"]{display:none!important}
+.block-container{padding:0!important;max-width:100%!important}
+[data-testid="stVerticalBlock"]{gap:.6rem}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif!important;font-weight:700!important;color:var(--ink);letter-spacing:0!important}
+p{color:var(--muted)}
+/* top bar */
+div.st-key-topnav{background:var(--nav);padding:8px 5vw}
+div.st-key-topnav [data-testid="stHorizontalBlock"]{align-items:center;gap:.4rem}
+div.st-key-topnav button{background:transparent!important;border:0!important;border-bottom:2px solid transparent!important;color:#9fb7ca!important;border-radius:0!important;padding:4px 2px!important;box-shadow:none!important;min-height:0!important}
+div.st-key-topnav button:hover{color:#fff!important}
+div.st-key-topnav button p{color:inherit!important;font-size:.9rem}
+div.st-key-nav_new button{border:1px solid #46718f!important;border-radius:4px!important;color:#fff!important;padding:4px 10px!important}
+.brand{color:#fff;font:700 1.2rem 'Source Serif 4',serif;display:flex;align-items:center;gap:8px}
+.brand small{font:400 .75rem 'Source Sans 3',sans-serif;color:#7f9db4}
+/* buttons */
+button[data-testid="stBaseButton-primary"]{background:var(--nav);border:1px solid var(--nav);color:#fff;border-radius:4px}
+button[data-testid="stBaseButton-primary"] p{color:#fff}
+button[data-testid="stBaseButton-secondary"]{background:#fff;border:1px solid #b3c4d2;color:var(--nav);border-radius:4px}
+/* hero + intro */
+div.st-key-hero{background:var(--nav);padding:64px 5vw 50px}
+.hero-title{color:#fff!important;font-size:clamp(2.2rem,5vw,3.2rem)!important;line-height:1.05!important;margin:0 0 12px!important}
+.hero-sub{font:500 1.12rem/1.45 'Source Sans 3',sans-serif!important;color:#cfe0ec!important;margin-bottom:14px}
+.hero-text{color:#a9c0d3!important;max-width:500px;margin-bottom:22px}
+div.st-key-start_btn button{background:#fff;color:var(--nav);border:1px solid #fff}
+div.st-key-start_btn button p{color:var(--nav)}
+div.st-key-meth_btn button{background:transparent;border:0;color:#cfe0ec;text-decoration:underline}
+div.st-key-meth_btn button p{color:#cfe0ec}
+div.st-key-hero img{border-radius:6px;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+.cap{font-size:.82rem;color:#86a2b9;margin-top:6px}
+div.st-key-intro{background:#fff;padding:44px 5vw 50px}
+/* page bands and bodies */
+.ph{background:#fff;border-bottom:1px solid var(--line);padding:24px 5vw 20px}
+.ph h1{font-size:2.1rem!important;margin:2px 0 4px!important}
+.ph p{margin:0;max-width:640px}
+.step{font-size:.88rem;color:var(--blue);font-weight:600}
+div.st-key-body{padding:24px 5vw 50px}
+div.st-key-formbox,div.st-key-sidebox,.box{background:#fff;border:1px solid var(--line);border-radius:6px;padding:20px 24px}
+.box{margin-bottom:16px}
+.box h2{font-size:1.25rem!important;margin:0 0 6px!important}
+.empty{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:4px;padding:14px 18px}
+.urgent{border-left:4px solid var(--red);background:#fdf1f0;padding:12px 16px;border-radius:4px;color:var(--ink);font-size:.93rem}
+.lab{font-size:.85rem;font-weight:600;color:var(--muted)}
+.big{font:700 3.2rem/1.1 'Source Serif 4',serif;color:var(--ink)}
+.pill{display:inline-block;border-radius:99px;padding:4px 14px;font-size:.85rem;font-weight:600;background:#e9f0f5;color:var(--ink)}
+.pill.High{background:#fdecea;color:#a52e27}.pill.Moderate{background:#fff3df;color:#8a5a0b}.pill.Low{background:#e6f4ec;color:#1d6b43}
+.mut{font-size:.85rem;color:var(--muted)}
+table.t{width:100%;border-collapse:collapse;font-size:.93rem}
+table.t th,table.t td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+table.t th{background:#e9f0f5;color:var(--ink);font-weight:600}table.t td{color:var(--muted)}
+.ft{text-align:center;font-size:.82rem;color:var(--muted);padding:18px}
+/* patient form tabs */
+div.st-key-tab_0 button,div.st-key-tab_1 button{background:transparent!important;border:0!important;border-bottom:3px solid transparent!important;border-radius:0!important;color:var(--muted)!important;font-weight:600;padding:4px 0!important;box-shadow:none!important}
+div.st-key-tab_0 button p,div.st-key-tab_1 button p{color:inherit!important}
+/* layout fixes found while checking screenshots */
+[data-testid="stMainBlockContainer"]{padding:0!important}
+[data-testid="stMainBlockContainer"]>[data-testid="stVerticalBlock"]{gap:0}
+[data-testid="stAppViewContainer"],[data-testid="stMain"]{padding-top:0!important}
+h2{font-size:1.45rem!important;padding:.2rem 0!important;margin:0!important}
+h3{font-size:1.1rem!important;padding:.2rem 0!important}
+div.st-key-curvebox,div.st-key-explainbox{background:#fff;border:1px solid var(--line);border-radius:6px;padding:20px 24px;margin-bottom:16px}
+[data-testid="stHeaderActionElements"]{display:none!important}
