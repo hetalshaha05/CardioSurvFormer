@@ -34,8 +34,7 @@ st.markdown(f"<style>{css}{active}</style>", unsafe_allow_html=True)
 
 with st.container(key="topnav"):
     cols = st.columns([2.5, 0.8, 1.7, 1.6, 1.4, 0.9, 1.35, 1.35])
-    cols[0].markdown('<div class="brand"><span style="color:#d9524a">♥</span> CardioSurvFormer '
-                     '<small>research prototype</small></div>', unsafe_allow_html=True)
+    cols[0].markdown('<div class="brand"><span style="color:#d9524a">♥</span> CardioSurvFormer</div>', unsafe_allow_html=True)
     for col, (page, label) in zip(cols[1:7], PAGES):
         col.button(label, key=f"nav_{page}", on_click=views.go_to, args=(page,))
     cols[7].button("New prediction", key="nav_new", on_click=views.new_prediction)

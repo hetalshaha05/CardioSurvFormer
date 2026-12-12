@@ -9,4 +9,6 @@ scikit-learn==1.9.1
 catboost==1.2.10
 lifelines==0.30.3
 shap==0.54.1
+reportlab==5.0.1
+requests==2.34.2
 torch>=2.2

@@ -7,3 +7,5 @@ venv/
 # the history database holds whatever users chose to save - never commit it
 data/cardiosurv.db
 catboost_info/
+# API keys live here - never commit this file
+.streamlit/secrets.toml

@@ -3,8 +3,8 @@
 An explainable hybrid **CatBoost + TabTransformer** survival model for early heart-failure survival prediction from clinical records,
 with a Streamlit website. Built as a college mini project.
 
-> **Academic research prototype.** It is not a medically validated diagnosis or clinical decision tool.
-> Do not use it to make decisions about real patients.
+> These are statistical estimates, not a diagnosis, and they have not been clinically validated.
+> Do not use them to make decisions about real patients.
 
 ## What works (and how it was checked)
 
@@ -13,10 +13,45 @@ with a Streamlit website. Built as a college mini project.
 | Data loading and checks (299 patients, 96 deaths, no missing values, follow-up time never used as an input) | Tested (`tests/test_pipeline.py`) |
 | CatBoost (Cox) and TabTransformer (Cox) trained, hybrid built, nested cross-validation run | Actually run; results below |
 | Survival curves (never rise, stay between 0 and 1), SHAP explanations (add up exactly to the model score) | Tested |
-| Website pages, menu buttons, form validation, prediction, History save/delete | Tested by clicking through the real app (`tests/test_app.py`, 15 tests) and looked at in a real browser |
+| Website pages, menu buttons, form validation, prediction, History save/delete | Tested by clicking through the real app (`tests/test_app.py`, 15 tests, and `tests/test_new_features.py`, 15 tests) and looked at in a real browser |
 | SQLite history | Tested (save, read back, session separation, delete) |
 | Deployment on Streamlit Community Cloud | **Not tested** (no access from where this was built). Steps are below. |
 | Your original Emergent code | **Not available**, so this is a rebuild of the design from your screenshots, not a recovery of the old files. The old navigation bug's cause could not be inspected. |
+
+## New in this version (changes asked by the project guide)
+
+- **Download report (PDF)** button on the Prediction Results page. The report has the patient details, risk group, a pie chart,
+  the main factors (SHAP), the values used, symptoms, any doctors found, and next steps. It has **no survival-days figures and no line graph**.
+- **Pie chart** replaces the survival line graph on the Results page: chance of survival compared with chance of death over the follow-up
+  period of the study the model was trained on (roughly the first eight months).
+- **More details (optional)** in the Heart details step: weight, height (BMI is worked out), blood pressure, resting heart rate, symptoms and city.
+  **These are not used by the prediction model.** It was trained on a dataset that only has the 11 clinical fields, so extra answers cannot make
+  its estimate more accurate. They appear in the report, and chest pain, severe difficulty breathing or fainting show an urgent-care warning
+  whatever the prediction says. The city is used to suggest doctors.
+- **Doctor suggestions** on the Results page, using the free Geoapify API, which needs no credit card (see the next section). Only the city text is sent to Geoapify.
+- The words "research prototype" were removed from the pages. A shorter, accurate disclaimer stays in the footer and in the report.
+
+## Set up the doctor search (Geoapify key: free plan, no credit card)
+
+Without a key the page still works: it shows a link that opens a Google Maps search for cardiologists. To list clinics inside the app and the PDF:
+
+1. Register at https://myprojects.geoapify.com (the free plan needs no credit card) and create a project. An API key is created for it under **API Keys**.
+2. On your computer: copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and paste your key between the quotes (`GEOAPIFY_API_KEY = "..."`).
+3. On Streamlit Community Cloud: open your app, then **Manage app > Settings > Secrets**, paste the same line and save. The app restarts.
+
+How it works: one search makes up to 3 Geoapify requests (find the city, list cardiology clinics, and if there are none, list the nearest hospitals).
+Geoapify's pricing page listed a free allowance of 3,000 credits a day (a simple request costs 1 credit) when this was written; check the current terms yourself.
+The free plan requires credit to Geoapify and OpenStreetMap, which the app shows under the doctor list.
+
+**Be honest about the data:** it comes from OpenStreetMap. Doctors are listed less completely than on Google Maps, so many places will show few or no cardiology clinics.
+Then the app shows the nearest hospitals instead and always offers a Google Maps link. Results are search results, not recommendations.
+
+**Never put the key in the code or commit `secrets.toml`** (`.gitignore` already blocks it). If a key ever reaches GitHub, delete it in Geoapify and make a new one.
+This was tested with fake Geoapify replies only, because no real key was available when it was built, so run one real search yourself after adding the key.
+
+## Update the deployed app
+
+After changing files, run `git add .`, then `git commit -m "what you changed"`, then `git push`. Streamlit Cloud redeploys by itself in a minute or two.
 
 ## Folder guide
 
@@ -30,6 +65,9 @@ src/train.py            Trains everything and writes the files in models/
 src/predict.py          Loads models, checks form values, makes a prediction
 src/explain.py          SHAP explanation for one patient
 src/database.py         SQLite history
+src/extras.py           Optional extra details (weight, blood pressure, symptoms, city)
+src/doctors.py          Doctor search with the Geoapify API
+src/report.py           The downloadable PDF report
 src/views.py            All website pages
 assets/                 style.css and heart.jpg
 data/                   The UCI dataset (CSV)
@@ -131,7 +169,7 @@ Do not put secrets in the code. This app needs none.
 
 ## Things you still need to fill in
 
-- **Abstract** on the About page (`src/views.py`, search for "Replace with your full abstract").
+- **Abstract** on the About page: a short accurate one is written in `src/views.py` (search for "CardioSurvFormer estimates"). Replace it with your own if you prefer.
 - **Team names**: fill the `TEAM` list at the top of `src/views.py`.
 - **Heart photo** (`assets/heart.jpg`) was cropped from your screenshot and is slightly soft: replace it with the original file.
 - **Logo**: the logo is a text heart; add your own image if you have one.
