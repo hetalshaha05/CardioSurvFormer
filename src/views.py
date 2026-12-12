@@ -1,5 +1,8 @@
 """All pages of the app. Each page_* function draws one page."""
+import html
+import os
 import re
+from datetime import datetime
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -7,8 +10,11 @@ import streamlit as st
 
 from . import database as db
 from .config import (ASSET_DIR, BINARY_LABELS, FIELD_INFO, GLUCOSE_TESTS, HORIZONS)
+from .doctors import ATTRIBUTION, NO_KEY, maps_link, search_cardiologists
 from .explain import explain
+from .extras import SYMPTOMS, describe, urgent_symptoms, validate_extras
 from .predict import predict, validate
+from .report import build_report
 
 ss = st.session_state
 
@@ -16,10 +22,11 @@ ss = st.session_state
 STEP0_KEYS = ["name", "mobile", "age", "sex", "smoking", "address"]
 STEP1_KEYS = ["ejection_fraction", "serum_creatinine", "serum_sodium", "creatinine_phosphokinase",
               "platelets", "anaemia", "diabetes", "high_blood_pressure", "glucose_test", "glucose_value"]
-FORM_KEYS = STEP0_KEYS + STEP1_KEYS + ["save_history"]
+EXTRA_KEYS = ["weight_kg", "height_cm", "bp_sys", "bp_dia", "heart_rate", "symptoms", "city"]   # optional, not used by the model
+FORM_KEYS = STEP0_KEYS + STEP1_KEYS + EXTRA_KEYS + ["save_history"]
 TEAM = []   # e.g. ["Name 1", "Name 2", "Name 3", "Name 4"]; shown on the About page when filled in
-DISCLAIMER = ("CardioSurvFormer is an academic research prototype. It is not a medically validated "
-              "diagnosis or clinical decision tool.")
+DISCLAIMER = ("These are statistical estimates from a model trained on 299 patients. They have not been clinically "
+              "validated, do not diagnose any condition, and do not replace a doctor’s advice.")
 
 
 # ---------- small helpers ----------
@@ -118,7 +125,7 @@ def page_home(bundle):
 # ---------- Patient information ----------
 def collect(bundle):
     """Reads the form values from session state (None = left empty)."""
-    raw = {k: ss.get(k) for k in STEP0_KEYS + STEP1_KEYS}
+    raw = {k: ss.get(k) for k in STEP0_KEYS + STEP1_KEYS + EXTRA_KEYS}
     for k, yes in (("sex", "Male"), ("smoking", "Yes"), ("anaemia", "Yes"), ("diabetes", "Yes"),
                    ("high_blood_pressure", "Yes")):
         v = raw[k]
@@ -152,6 +159,8 @@ def glucose_errors(raw):
 
 def run_prediction(bundle, raw):
     errors = step0_errors(raw) + glucose_errors(raw)
+    extras, extra_errors = validate_extras(raw)
+    errors += extra_errors
     clean, model_errors, warnings = validate(raw, bundle.meta["ranges"])
     errors += model_errors
     if errors:
@@ -162,7 +171,8 @@ def run_prediction(bundle, raw):
     patient = {"name": (raw["name"] or "").strip(), "mobile": (raw["mobile"] or "").strip(),
                "address": (raw["address"] or "").strip(),
                "glucose_test": raw["glucose_test"], "glucose_value": raw["glucose_value"]}
-    ss.result = {"pred": pred, "explain": expl, "clean": clean, "warnings": warnings, "patient": patient, "saved": False}
+    ss.result = {"pred": pred, "explain": expl, "clean": clean, "warnings": warnings, "patient": patient, "extras": extras, "saved": False}
+    ss.doctor_city = extras.get("city", "")
     if ss.get("save_history"):
         try:
             db.save_record(ss.session_id, patient, clean, pred)
@@ -233,6 +243,21 @@ def page_patient(bundle):
                     unit = GLUCOSE_TESTS[t][0] if t else "pick a test first"
                     st.number_input(f"Glucose level ({unit})", value=None, step=0.1, format="%.1f", key="glucose_value")
                 st.caption("Glucose is only recorded. The prediction model does not use it.")
+                with st.expander("More details for your report and doctor suggestions (optional)"):
+                    st.caption("The prediction model does not use these answers. It was trained on the 11 fields above only, so "
+                               "extra answers cannot change the estimate. They appear in the report, symptoms trigger the "
+                               "urgent-care warning, and the city is used to suggest doctors.")
+                    x, y = st.columns(2)
+                    with x:
+                        st.number_input("Weight (kg)", value=None, step=0.5, format="%.1f", key="weight_kg")
+                        st.number_input("Systolic blood pressure, top number (mmHg)", value=None, step=1.0, format="%.0f", key="bp_sys")
+                        st.number_input("Resting heart rate (beats/min)", value=None, step=1.0, format="%.0f", key="heart_rate")
+                    with y:
+                        st.number_input("Height (cm)", value=None, step=1.0, format="%.0f", key="height_cm")
+                        st.number_input("Diastolic blood pressure, bottom number (mmHg)", value=None, step=1.0, format="%.0f", key="bp_dia")
+                        st.text_input("City or area (to find cardiologists)", key="city", max_chars=80)
+                    st.multiselect("Symptoms you have right now", SYMPTOMS, key="symptoms")
+                    st.caption("If you have chest pain, severe difficulty breathing or fainting, get medical help straight away.")
                 st.checkbox("Save this record to History (name, mobile and address are included if filled in)",
                             key="save_history")
                 c1, c2, _ = st.columns([1, 1.4, 3])
@@ -248,7 +273,7 @@ def page_patient(bundle):
             st.markdown("### Before you predict")
             st.caption("The CatBoost and TabTransformer models each give a survival curve, which are then combined. "
                        "SHAP shows which values mattered.")
-            st.caption("Follow-up time is not an input. This is a research prototype, not a medical device.")
+            st.caption("Follow-up time is not an input. Estimates are statistical and are not a diagnosis.")
 
 
 # ---------- Results ----------
@@ -267,6 +292,46 @@ def top_factors(expl):
     return [label_of(k) for _, k in ups]
 
 
+def api_key():
+    """Geoapify key from Streamlit secrets or an environment variable. It is never stored in the code."""
+    try:
+        key = st.secrets.get("GEOAPIFY_API_KEY")
+    except Exception:            # no secrets file on this computer
+        key = None
+    return key or os.environ.get("GEOAPIFY_API_KEY")
+
+
+def doctor_section(res, p):
+    with st.container(key="doctorbox"):
+        st.markdown("## Find a cardiologist near you")
+        if p["risk_group"] == "High" or urgent_symptoms(res.get("extras", {})):
+            st.markdown("Because of this result, it is a good idea to book a visit with a cardiologist soon.")
+        st.caption("Results come from OpenStreetMap map data, so some clinics may be missing. They are not recommendations: "
+                   "please check a doctor’s qualifications and book through the clinic.")
+        city = st.text_input("City or area (add the state or country if you can)", key="doctor_city")
+        if st.button("Find cardiologists", key="doctor_btn"):
+            with st.spinner("Searching..."):
+                res["doctors"], res["doctor_error"] = search_cardiologists(city, api_key())
+            res["doctor_place"] = city.strip()
+        error, place = res.get("doctor_error"), res.get("doctor_place") or city.strip()
+        doctors = res.get("doctors") or []
+        if error == NO_KEY:
+            st.info("Doctor search is not switched on for this site yet.")
+        elif error:
+            st.error(error)
+        if doctors and all(d["kind"] == "Hospital" for d in doctors):
+            st.caption("No cardiology clinics are listed in the map data near this place, so these are the nearest hospitals.")
+        for d in doctors:
+            line = [d["kind"]] + ([f"{d['distance_km']} km away"] if d.get("distance_km") is not None else [])
+            if d["address"]:
+                line.append(html.escape(d["address"]))
+            link = f"  \n[Open in Maps]({d['url']})" if str(d.get("url", "")).startswith("https://") else ""
+            st.markdown(f"**{html.escape(d['name'])}**  \n{' · '.join(line)}{link}")
+        if place and (error or doctors):
+            st.markdown(f"[Search for cardiologists near {place} on Google Maps]({maps_link(place)})")
+        st.caption(ATTRIBUTION)
+
+
 def page_results(bundle):
     band("Step 2 of 3", "Survival prognosis",
          "Estimated by the hybrid CatBoost and TabTransformer survival ensemble trained on the UCI heart failure cohort.")
@@ -278,15 +343,25 @@ def page_results(bundle):
             st.button("Go to the patient form", on_click=go_to, args=("patient",), key="to_patient")
             return
         p, h = res["pred"], res["pred"]["horizons"]
-        c1, c2, _ = st.columns([1, 1.2, 4])
+        c1, c2, c3, _ = st.columns([1, 1.2, 1.6, 3])
         c1.button("Edit inputs", on_click=go_to, args=("patient",), key="edit_btn")
         c2.button("Why this result?", on_click=go_to, args=("explain",), key="why_btn", type="primary")
+        try:
+            c3.download_button("Download report (PDF)", data=build_report(res, GUIDANCE[p["risk_group"]]),
+                               file_name=f"CardioSurvFormer_report_{datetime.now():%Y%m%d}.pdf", mime="application/pdf",
+                               key="dl_btn", on_click="ignore")
+        except Exception:
+            c3.error("The report could not be created.")
         for w in res["warnings"]:
             st.warning(w)
         if res.get("saved"):
             st.success("Saved to History for this browser session.")
         if res.get("save_error"):
             st.error("The record could not be saved to History.")
+        urgent = urgent_symptoms(res.get("extras", {}))
+        if urgent:
+            st.markdown('<div class="urgent"><b>Get medical help straight away.</b> You reported: ' + html.escape(", ".join(urgent))
+                        + ". These symptoms need urgent care whatever the estimate below says.</div>", unsafe_allow_html=True)
         a, b = st.columns([1, 2.1], gap="large")
         with a:
             s250 = h["hybrid"][250]
@@ -304,21 +379,17 @@ def page_results(bundle):
             st.markdown('<div class="box"><h2>Estimated survival</h2><p class="mut">Probability of being alive at each time point.</p>'
                         + table(["Time after assessment", "Hybrid", "CatBoost", "TabTransformer"], rows) + "</div>",
                         unsafe_allow_html=True)
-        fig = go.Figure()
-        styles = {"hybrid": ("Hybrid", "#25628d", "solid", 3.5), "catboost": ("CatBoost", "#d08a1e", "dash", 2),
-                  "tabtransformer": ("TabTransformer", "#7a5cc2", "dash", 2)}
-        for k, (name, color, dash, w) in styles.items():
-            fig.add_trace(go.Scatter(x=p["days"], y=p["curves"][k], name=name, line=dict(color=color, dash=dash, width=w, shape="hv")))
-        for d in HORIZONS:
-            fig.add_vline(x=d, line=dict(color="#d9e2ea", dash="dot"))
-        fig.update_layout(height=400, margin=dict(l=10, r=10, t=40, b=10), plot_bgcolor="#fff", paper_bgcolor="#fff",
-                          xaxis=dict(title="Days since assessment", gridcolor="#eef2f5"),
-                          yaxis=dict(title="Probability of survival", range=[0, 1.02], tickformat=".0%", gridcolor="#eef2f5"),
-                          legend=dict(orientation="h", y=1.12, x=0), font=dict(family="Source Sans 3"))
+        survive = h["hybrid"][250]
+        fig = go.Figure(go.Pie(labels=["Estimated to survive", "Estimated death"], values=[survive, 1 - survive], hole=0.45,
+                               sort=False, direction="clockwise", textinfo="label+percent", textposition="outside", textfont=dict(size=15),
+                               marker=dict(colors=["#25628d", "#c8423b"], line=dict(color="#fff", width=2))))
+        fig.update_layout(height=360, margin=dict(l=120, r=120, t=30, b=30), paper_bgcolor="#fff", showlegend=False,
+                          font=dict(family="Source Sans 3"))
         with st.container(key="curvebox"):
-            st.markdown("## Survival probability over time")
-            st.caption("S(t): estimated probability of being alive t days after assessment.")
-            st.plotly_chart(fig, use_container_width=True)
+            st.markdown("## Estimated outcome")
+            st.caption("Chance of survival compared with chance of death over the follow-up period of the study the model was "
+                       "trained on (roughly the first eight months after assessment).")
+            st.plotly_chart(fig, width="stretch")
         a, b = st.columns([1.5, 1], gap="large")
         factors = top_factors(res["explain"])
         factor_text = (f"The factors that pushed the estimated risk up the most were {' and '.join(f.lower() for f in factors)}. "
@@ -333,7 +404,10 @@ def page_results(bundle):
             f'<li>These are statistical estimates from a small research dataset. They describe groups of similar patients, '
             f'not a certain outcome for one person.</li></ul></div>', unsafe_allow_html=True)
         rec = "".join(f'<tr><td>{label_of(k)}</td><td><b>{show_value(k, v)}</b></td></tr>' for k, v in res["clean"].items())
-        b.markdown(f'<div class="box"><h2>Patient record used</h2><p class="mut">Kept only in this browser tab unless you chose to save it.</p>'
+        more = describe(res.get("extras", {}))
+        rec += "".join(f"<tr><td>{l}</td><td><b>{html.escape(t)}</b></td></tr>" for l, t in more)
+        note = " Weight, blood pressure, heart rate, symptoms and city were not used by the model." if more else ""
+        b.markdown(f'<div class="box"><h2>Patient record used</h2><p class="mut">Kept only in this browser tab unless you chose to save it.{note}</p>'
                    f'<table class="t">{rec}</table></div>', unsafe_allow_html=True)
         st.markdown(
             f'<div class="box"><h2>Next steps</h2><p>{GUIDANCE[p["risk_group"]]} General information only: it does not '
@@ -341,6 +415,7 @@ def page_results(bundle):
             f'not smoking support care but do not replace treatment.</p>'
             f'<div class="urgent"><b>Get medical help straight away</b> for chest pain, severe difficulty breathing, fainting or '
             f'other sudden serious symptoms. This tool cannot detect emergencies.</div></div>', unsafe_allow_html=True)
+        doctor_section(res, p)
 
 
 # ---------- Explainable AI ----------
@@ -363,7 +438,7 @@ def page_explain(bundle):
                           font=dict(family="Source Sans 3"))
         with st.container(key="explainbox"):
             st.markdown("## Feature contributions")
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
             st.caption(f"Average score of the 25 background patients: {ex['base']:.3f}. This patient’s score: "
                        f"{ex['prediction']:.3f}. The bars add up exactly to the difference.")
         st.markdown(
@@ -393,7 +468,7 @@ def page_history(bundle):
             for r in rows:
                 res = json.loads(r["result_json"])
                 g = f'{r["glucose_test"]}: {r["glucose_value"]:g}' if r["glucose_test"] else ""
-                data.append([r["created_at"].replace("T", " ")[:16], r["patient_name"] or "-", res["risk_group"],
+                data.append([r["created_at"].replace("T", " ")[:16], html.escape(r["patient_name"] or "-"), res["risk_group"],
                              pct(res["survival"]["hybrid"]["250"]), g or "-"])
             st.markdown('<div class="box">' + table(["Saved (UTC)", "Patient", "Risk group", "Hybrid survival at 250 days", "Glucose"], data) + "</div>",
                         unsafe_allow_html=True)
@@ -414,12 +489,15 @@ def page_about(bundle):
     band("", "About the project", "")
     m = bundle.metrics
     with st.container(key="body"):
+        hc = m.get("summary", {}).get("hybrid", {}).get("c_index")
+        c_text = f" In nested 5-fold cross-validation the hybrid reached a concordance index of {hc['mean']:.3f} ± {hc['sd']:.3f}." if hc else ""
         st.markdown(
-            '<div class="box"><h2>Abstract</h2><p>Using clinical variables from the UCI Heart Failure Clinical Records dataset, '
-            'the system estimates individual survival curves, gives survival probabilities at clinically relevant horizons, and '
-            'explains every prediction with SHAP. Models are evaluated with nested cross-validation using concordance, Brier score '
-            'and calibration, and the limits of the small dataset are reported openly. '
-            '(Replace with your full abstract from the original app.)</p></div>', unsafe_allow_html=True)
+            '<div class="box"><h2>Abstract</h2><p>CardioSurvFormer estimates how the chance of survival changes after assessment for '
+            'people with heart failure, using 11 routine clinical values. It is trained on the UCI Heart Failure Clinical Records '
+            'dataset (299 patients, 96 deaths). A CatBoost model and a TabTransformer, both trained with a Cox survival objective, '
+            'are combined into a hybrid, and each prediction is explained with SHAP values.' + c_text +
+            ' With only 299 patients and no external validation, the estimates are indicative and have not been clinically '
+            'validated.</p></div>', unsafe_allow_html=True)
         if "summary" in m:
             s, cal = m["summary"], m["calibration_180d"]
             names = [("catboost", "CatBoost (Cox)"), ("tabtransformer", "TabTransformer (Cox)"), ("hybrid", "CardioSurvFormer hybrid")]
