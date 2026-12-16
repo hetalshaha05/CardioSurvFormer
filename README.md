@@ -49,6 +49,49 @@ Then the app shows the nearest hospitals instead and always offers a Google Maps
 **Never put the key in the code or commit `secrets.toml`** (`.gitignore` already blocks it). If a key ever reaches GitHub, delete it in Geoapify and make a new one.
 This was tested with fake Geoapify replies only, because no real key was available when it was built, so run one real search yourself after adding the key.
 
+## Sign-in (email + password, or Google)
+
+Nobody reaches the app without signing in. History records belong to the signed-in account.
+
+- **Email + password** works out of the box. Only the email address and a salted scrypt hash of the password are stored
+  (table `users` in `data/cardiosurv.db`). Five wrong attempts lock the account for five minutes. Passwords need 8+ characters
+  with a letter and a number.
+- **Google** needs a one-time setup. In Google Cloud Console open *APIs & Services > Credentials > Create credentials >
+  OAuth client ID > Web application*. Add the authorised redirect URI `https://YOUR-APP-NAME.streamlit.app/oauth2callback`
+  (and `http://localhost:8501/oauth2callback` for local runs). Copy the client ID and secret, then put them in Streamlit
+  **Manage app > Settings > Secrets** using the `[auth]` and `[auth.google]` block from `.streamlit/secrets.toml.example`.
+  Until this is done, the Google button only shows a message that it is not set up.
+- **Limits, stated honestly:** there is no email verification and no password reset (both need an email service). On Streamlit
+  Community Cloud the SQLite file is erased whenever the app restarts, so email accounts and their History are erased too.
+  Google accounts survive restarts because Google holds the identity, but their History does not. For permanent accounts move
+  `src/database.py` and `src/auth.py` to an external database (for example Supabase or Postgres).
+- Email accounts and Google accounts use separate History namespaces, so registering someone else's email address never
+  exposes their Google-linked records.
+
+## API keys and secrets
+
+| Secret | Used for | Where it goes |
+|---|---|---|
+| `GEOAPIFY_API_KEY` | Cardiologist search on the Results page | Streamlit Secrets (or `.streamlit/secrets.toml` locally) |
+| `[auth]` + `[auth.google]` | Google sign-in | Streamlit Secrets (or `.streamlit/secrets.toml` locally) |
+
+No key is in the code or in this zip. `src/doctors.py` and `src/auth.py` only read them from Secrets. If a key ever reaches GitHub,
+delete it at the provider (Geoapify / Google Cloud) and make a new one, because old commits keep the text.
+
+## Ages and the training data
+
+The UCI data covers ages **40 to 95** (299 patients, 41 of them under 48). The form accepts every adult age (18 to 110), but a
+model cannot be trusted outside the ages it learned from. So for an age outside the trained range the app (1) shows a clear notice
+on the Results page, the Explainable AI page and the PDF, and (2) gives the models the nearest trained age instead of letting them
+guess. Everything that does not depend on the model (health status, areas needing attention, symptom advice) still applies.
+
+To make the estimate genuinely reliable for all ages you need training data that contains those ages, then:
+1. Put the new CSV in `data/` (same 13 columns as the UCI file: `age, anaemia, creatinine_phosphokinase, diabetes,
+   ejection_fraction, high_blood_pressure, platelets, serum_creatinine, serum_sodium, sex, smoking, time, DEATH_EVENT`).
+2. Run `python -m src.train`, then commit the new files in `models/`.
+3. The age range, risk cut-points, notices and metrics update automatically, and the notice disappears for the new range.
+Check the new cross-validated results before trusting them.
+
 ## Update the deployed app
 
 After changing files, run `git add .`, then `git commit -m "what you changed"`, then `git push`. Streamlit Cloud redeploys by itself in a minute or two.
@@ -135,7 +178,7 @@ How to read this honestly: the folds vary a lot (SD about 0.08) with only 299 pa
 SQLite file `data/cardiosurv.db`, table `records` (id, session_id, created_at, patient_name, mobile, address, glucose_test, glucose_value, inputs_json, result_json). A record is saved **only if the user ticks "Save this record to History"**.
 
 Limits to know about:
-- Records are tied to a random browser-session id, **not a login**. This is not secure account storage and must not be described as such.
+- Records belong to the signed-in account (see *Sign-in* above). The `session_id` column now holds `pw:<email>` or `google:<email>`. This is a student project, not certified medical-record storage, and must not be described as such.
 - On Streamlit Community Cloud the file is erased whenever the app restarts or redeploys.
 - Name, mobile and address are personal data. Collect them only if you need them, and do not put real patient data in a public demo. No privacy-law compliance (e.g. HIPAA, GDPR, India's DPDP Act) has been assessed.
 
