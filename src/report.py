@@ -104,25 +104,32 @@ def build_report(res: dict, guidance: str) -> bytes:
                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
         story += [box, Spacer(1, 6)]
 
+    if res.get("age_note"):
+        note = Table([[Paragraph("<b>Age outside the study range.</b> " + safe(res["age_note"]), body)]], colWidths=[170 * mm])
+        note.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#8A4B00")),
+                                  ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fff4e6")),
+                                  ("LEFTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 6),
+                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+        story += [note, Spacer(1, 6)]
+
     patient_rows = [["Name", res["patient"].get("name") or "Not given"]]
     patient_rows += [[l, t] for l, t in describe(extras) if l not in ("Symptoms reported", "City or area")]
     story += [Paragraph("Patient", h2), grid(patient_rows, [55 * mm, 115 * mm])]
 
     story.append(KeepTogether([Paragraph("Result", h2),
               Paragraph(f"Risk group: <b>{safe(p['risk_group'])}</b>. This record falls in the "
-                        f"{GROUP_TEXT[p['risk_group']]} of the patients the model was trained on, judged by the model’s risk score. "
+                        f"{GROUP_TEXT[p['risk_group']]} of the past patients in the study, judged by their results. "
                         "It is a comparison with those study patients, not a medical grading.", body),
-              Paragraph(f"Relative hazard: <b>{p['relative_hazard']:.2f}×</b> that of an average patient in the training data.", body),
               Spacer(1, 4), pie_drawing(survive),
               Paragraph("The pie chart shows the model’s estimate of the chance of survival compared with the chance of death over "
                         "the follow-up period of the study it was trained on (roughly the first eight months after assessment). "
-                        "It was produced by a hybrid of CatBoost and TabTransformer survival models.", small)]))
+                        "It is based on records of past heart-failure patients.", small)]))
 
     vals = sorted(res["explain"]["values"].items(), key=lambda kv: -abs(kv[1]))[:6]
     story += [Paragraph("Main factors in this estimate", h2),
               grid([[label_of(k), format_value(k, clean[k]), "Raised the risk estimate" if v > 0 else "Lowered the risk estimate"]
                     for k, v in vals], [65 * mm, 45 * mm, 60 * mm], header=["Factor", "Value", "Effect"]),
-              Paragraph("Worked out with SHAP for this patient. It shows how the model reached its estimate, not what causes the outcome.", small),
+              Paragraph("These are the results that mattered most for this estimate. They do not show what causes the outcome.", small),
               Paragraph("Values used by the model", h2),
               grid([[label_of(k), format_value(k, clean[k])] for k in ORDER], [85 * mm, 85 * mm], header=["Measurement", "Value"])]
 

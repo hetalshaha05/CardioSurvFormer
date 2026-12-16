@@ -4,10 +4,57 @@ IMPORTANT: the prediction model does NOT use these. It was trained on a dataset 
 fields, so extra answers cannot make its prediction more accurate. They are shown in the report, the
 urgent-symptom warning uses them, and the city is used to suggest doctors."""
 
-SYMPTOMS = ["Shortness of breath", "Swelling in legs or ankles", "Unusual tiredness",
-            "Palpitations (racing or irregular heartbeat)", "Chest pain",
-            "Severe difficulty breathing", "Fainting"]
+# symptom -> (what it can mean in plain words, what to do). The last three need urgent care.
+SYMPTOM_INFO = {
+    "Shortness of breath": ("Feeling out of breath when walking or doing normal tasks is common when the heart is not pumping well, because fluid can back up into the lungs.",
+                            "Tell your doctor, especially if it is getting worse."),
+    "Breathless when lying flat or waking up breathless at night": ("This can mean fluid is collecting in the lungs when you lie down.",
+                            "Tell your doctor soon. Needing extra pillows to sleep is worth mentioning."),
+    "Swelling in legs or ankles": ("Fluid can collect in the legs, ankles and feet when the heart pumps weakly.",
+                            "Weigh yourself every morning and tell your doctor if the swelling or your weight keeps rising."),
+    "Sudden weight gain": ("Gaining 2 kg or more within 3 days can be fluid building up rather than real weight.",
+                            "Contact your care team today."),
+    "Unusual tiredness": ("When the heart pumps less blood, the body and muscles get less than they need, so you feel tired or weak.",
+                            "Tell your doctor, especially if you can do less than before."),
+    "Palpitations (racing or irregular heartbeat)": ("A racing, pounding or uneven heartbeat can have many causes, and some are linked to heart problems.",
+                            "Tell your doctor. Get urgent help if it comes with chest pain, dizziness or fainting."),
+    "Dizziness or light-headedness": ("This can happen with low blood pressure, an uneven heartbeat, or as a side effect of some heart medicines.",
+                            "Sit or lie down, and tell your doctor. Get urgent help if you faint."),
+    "Persistent cough or wheeze": ("A cough that does not go away, sometimes worse at night, can come from fluid in the lungs.",
+                            "Tell your doctor, especially if you also feel breathless."),
+    "Poor appetite or swollen belly": ("Fluid can build up around the stomach and gut, making you feel full, bloated or sick.",
+                            "Tell your doctor, and mention it if your weight is going up."),
+    "Chest pain": ("Pain, pressure or tightness in the chest can be a sign of a heart attack or another serious heart problem.",
+                            "Get medical help straight away."),
+    "Severe difficulty breathing": ("Struggling to breathe, even at rest, can mean the lungs are filling with fluid.",
+                            "Get medical help straight away."),
+    "Fainting": ("Passing out can be caused by a dangerous heartbeat or very low blood flow to the brain.",
+                            "Get medical help straight away."),
+}
+# symptom -> the part of the body it relates to
+SYMPTOM_AREA = {
+    "Shortness of breath": "Lungs and heart",
+    "Breathless when lying flat or waking up breathless at night": "Lungs (fluid build-up)",
+    "Swelling in legs or ankles": "Legs and ankles (fluid build-up)",
+    "Sudden weight gain": "Whole body (fluid build-up)",
+    "Unusual tiredness": "Whole body (energy)",
+    "Palpitations (racing or irregular heartbeat)": "Heart rhythm",
+    "Dizziness or light-headedness": "Blood pressure and heart rhythm",
+    "Persistent cough or wheeze": "Lungs",
+    "Poor appetite or swollen belly": "Stomach and gut (fluid build-up)",
+    "Chest pain": "Heart",
+    "Severe difficulty breathing": "Lungs and heart",
+    "Fainting": "Heart rhythm and blood flow to the brain",
+}
+SYMPTOMS = list(SYMPTOM_INFO)
 URGENT_SYMPTOMS = ["Chest pain", "Severe difficulty breathing", "Fainting"]
+
+
+def symptom_notes(symptoms):
+    """[(symptom, meaning, what to do, is_urgent)] for the chosen symptoms, urgent ones first."""
+    rows = [(s, *SYMPTOM_INFO[s], s in URGENT_SYMPTOMS) for s in symptoms if s in SYMPTOM_INFO]
+    return sorted(rows, key=lambda r: not r[3])
+
 
 # key: (label, unit, lowest allowed, highest allowed)
 LIMITS = {"weight_kg": ("Weight", "kg", 20, 300), "height_cm": ("Height", "cm", 100, 230),

@@ -31,4 +31,4 @@ FIELD_INFO = {
 }
 BINARY_LABELS = {"anaemia": "Anaemia", "diabetes": "Diabetes",
                  "high_blood_pressure": "High blood pressure", "sex": "Sex", "smoking": "Smoking"}
-GLUCOSE_TESTS = {"Fasting plasma glucose": ("mg/dL", 20, 600), "HbA1c": ("%", 3, 20)}
+GLUCOSE_TESTS = {"Blood glucose": ("mg/dL", 20, 600)}
